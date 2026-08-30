@@ -99,3 +99,31 @@ client drift, where with two clients each client's drift is half the global upda
 
 charset-normalizer is pinned below 3.5.1 in pyproject.toml. Version 3.5.1 was published mid-session
 with no Windows wheel, which broke Flower's per-run dependency install (exit code 608).
+
+## Strategy comparison: FedAvg vs FedAdagrad (lr=0.01, seed 1, 10 clients, 1 local epoch, 30 rounds)
+
+| alpha | FedAvg | FedAdagrad | difference |
+|---|---|---|---|
+| 10 (mild) | 60.0 | 50.9 | -9.1 |
+| 0.5 (moderate) | 56.6 | 45.5 | -11.1 |
+| 0.1 (severe) | 49.4 | 33.8 | -15.6 |
+
+alpha=10, FedAdagrad
+9.4, 33.6, 18.5, 18.6, 33.0, 33.7, 41.5, 39.1, 43.2, 39.8, 44.7, 41.0, 46.0, 45.4, 48.4, 47.6, 48.7, 47.8, 50.3, 48.5, 50.5, 49.1, 51.2, 50.1, 50.8, 51.4, 50.3, 51.6, 51.0, 51.8, 50.9
+
+alpha=0.5, FedAdagrad
+9.4, 24.7, 10.9, 13.3, 30.8, 37.7, 35.5, 39.4, 39.6, 42.1, 41.9, 42.6, 41.5, 44.9, 43.4, 45.3, 45.6, 45.4, 45.3, 46.3, 46.6, 45.7, 46.0, 45.3, 45.2, 45.9, 45.9, 45.6, 45.9, 45.2, 45.5
+
+alpha=0.1, FedAdagrad
+9.4, 17.7, 11.6, 20.1, 23.8, 28.0, 27.6, 28.5, 28.1, 27.8, 29.1, 29.1, 30.6, 30.0, 31.7, 30.9, 32.9, 32.3, 33.5, 34.0, 33.1, 34.5, 33.5, 34.2, 33.5, 33.5, 34.2, 33.7, 33.4, 33.8, 33.8
+
+With default hyperparameters, FedAdagrad underperforms FedAvg at every alpha, and the gap widens with
+heterogeneity: -9.1 points at alpha=10, -11.1 at alpha=0.5, -15.6 at alpha=0.1. Every FedAdagrad run
+shows a large eval-loss spike in round 1 (12-18, versus FedAvg's ~2) and choppy early rounds before
+settling into a slower climb than FedAvg.
+
+This is likely a default-hyperparameter effect rather than a property of adaptive aggregation itself.
+FedAdagrad has its own server-side learning rate and tau parameter, run here at library defaults,
+while FedAvg's learning rate was separately tuned for this setup (see the lr=0.01 vs lr=0.1
+comparison above). A fair comparison would tune both strategies; this result shows untuned FedAdagrad
+underperforming tuned FedAvg, not that adaptive aggregation cannot help with heterogeneity.
