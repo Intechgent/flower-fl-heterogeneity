@@ -66,6 +66,22 @@ local label distributions well and the averaged global model generalises worse.
 Note this compares equal round counts, not equal total local computation. The 5-epoch runs perform
 five times more local work overall.
 
+### 4. FedAdagrad underperforms FedAvg here, and more so under heterogeneity
+
+![FedAvg vs FedAdagrad final accuracy](results/strategy_comparison.png)
+
+| alpha | FedAvg | FedAdagrad |
+|---|---|---|
+| 10 | 60.0 | 50.9 |
+| 0.5 | 56.6 | 45.5 |
+| 0.1 | 49.4 | 33.8 |
+
+With default hyperparameters, FedAdagrad trails FedAvg at every alpha, and the gap widens with
+heterogeneity (-9.1 to -15.6 points). Every run shows a large loss spike in round 1 before settling
+into a slower climb. This is likely a tuning artefact rather than a property of adaptive aggregation:
+FedAvg's learning rate was tuned for this setup, FedAdagrad was run at library defaults. A fair
+comparison would tune both.
+
 ## Reproducibility
 
 Seeds are fixed for model initialisation, data shuffling, and the Dirichlet partition. Repeating a
@@ -79,8 +95,8 @@ alone accounts for several points.
 ## Limitations and next steps
 
 - Single seed for the reported sweeps. Multiple seeds per condition would allow error bars.
-- Only FedAvg. Whether an adaptive server strategy such as FedAdagrad recovers performance at
-  alpha=0.1 is untested.
+- FedAdagrad was only tried at library-default hyperparameters (see finding 4). Whether a tuned
+  adaptive strategy recovers performance at alpha=0.1 is still untested.
 - Whether the heterogeneity penalty scales with federation size is untested beyond the 2-versus-10
   client check.
 - The local-epochs comparison holds rounds constant rather than total local computation.
@@ -89,10 +105,11 @@ alone accounts for several points.
 
 Install dependencies and run:
 
-    pip install -r requirements.txt
+    pip install -e .
     flwr run . --stream --federation-config="num-supernodes=10"
 
 Alpha is set in `pytorchexample/task.py` (the `DirichletPartitioner` call). Rounds, learning rate, and
-local epochs are in `pyproject.toml`.
+local epochs are in `pyproject.toml`. The server strategy (FedAvg vs FedAdagrad) is set in
+`pytorchexample/server_app.py`.
 
 Built on Flower's PyTorch quickstart template.

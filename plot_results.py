@@ -60,3 +60,29 @@ for i, (v1, v5) in enumerate(zip(epoch_1, epoch_5)):
 plt.tight_layout()
 plt.savefig("results/local_epochs_comparison.png", dpi=150, bbox_inches="tight")
 plt.show()
+
+# Chart 3: FedAvg vs FedAdagrad across alpha
+fedavg_final = [60.0, 56.6, 49.4]
+fedadagrad_final = [50.9, 45.5, 33.8]
+
+x3 = np.arange(len(alphas))
+fig3, ax3 = plt.subplots(figsize=(8, 6))
+
+ax3.bar(x3 - width/2, fedavg_final, width, label="FedAvg", color="#4393c3")
+ax3.bar(x3 + width/2, fedadagrad_final, width, label="FedAdagrad", color="#d6604d")
+
+ax3.set_ylabel("Final accuracy (%)")
+ax3.set_xlabel("Heterogeneity")
+ax3.set_title("FedAvg vs FedAdagrad (lr=0.01, 10 clients, 30 rounds)")
+ax3.set_xticks(x3)
+ax3.set_xticklabels(alphas)
+ax3.legend()
+ax3.grid(True, alpha=0.3, axis="y")
+
+for i, (v1, v2) in enumerate(zip(fedavg_final, fedadagrad_final)):
+    ax3.text(i - width/2, v1 + 0.5, f"{v1}", ha="center", fontsize=9)
+    ax3.text(i + width/2, v2 + 0.5, f"{v2}", ha="center", fontsize=9)
+
+plt.tight_layout()
+plt.savefig("results/strategy_comparison.png", dpi=150, bbox_inches="tight")
+plt.show()
