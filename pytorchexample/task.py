@@ -8,8 +8,20 @@ import torch.nn.functional as F
 from datasets import load_dataset
 from flwr_datasets import FederatedDataset
 from flwr_datasets.partitioner import DirichletPartitioner
+from pathlib import Path
+from torch.utils.data import DataLoader, TensorDataset
 from torch.utils.data import DataLoader
 from torchvision.transforms import Compose, Normalize, ToTensor
+
+def images_to_uint8(images):
+    """List of PIL images -> uint8 tensor (N, 3, 32, 32). Done once."""
+    arr = np.stack([np.asarray(img.convert("RGB"), dtype=np.uint8) for img in images])  # shape (N, 32, 32, 3)
+    x = torch.from_numpy(arr)
+    return x.permute(0, 3, 1, 2).contiguous()   # -> (N, 3, 32, 32)
+
+def normalise(x):
+    """uint8 batch -> float, same maths as ToTensor + Normalize."""
+    return x.float().div(255).sub(0.5).div(0.5)
 
 def set_seed(seed: int = 1):
     """Fix all random sources for reproducible runs."""
@@ -76,12 +88,24 @@ def load_data(partition_id: int, num_partitions: int, batch_size: int):
     return trainloader, testloader
 
 
+CACHE_DIR = Path.home() / ".cache" / "fl-heterogeneity"
+_test_set = None  # kept in memory after the first load
+
 def load_centralized_dataset():
-    """Load test set and return dataloader."""
-    # Load entire test set
-    test_dataset = load_dataset("uoft-cs/cifar10", split="test")
-    dataset = test_dataset.with_format("torch").with_transform(apply_transforms)
-    return DataLoader(dataset, batch_size=128)
+    """Full CIFAR-10 test set: converted once, then read from disk or memory."""
+    global _test_set
+    if _test_set is None:
+        path = CACHE_DIR / "cifar10_test.pt"
+        if path.exists():
+            x, y = torch.load(path)
+        else:
+            test_dataset = load_dataset("uoft-cs/cifar10", split="test")
+            x = images_to_uint8(test_dataset["img"])
+            y = torch.tensor(test_dataset["label"], dtype=torch.int64)
+            CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            torch.save((x, y), path)
+        _test_set = TensorDataset(x, y)
+    return DataLoader(_test_set, batch_size=128)
 
 
 def train(net, trainloader, epochs, lr, device):
@@ -103,7 +127,6 @@ def train(net, trainloader, epochs, lr, device):
     avg_trainloss = running_loss / (epochs * len(trainloader))
     return avg_trainloss
 
-
 def test(net, testloader, device):
     """Validate the model on the test set."""
     net.to(device)
@@ -111,8 +134,11 @@ def test(net, testloader, device):
     correct, loss = 0, 0.0
     with torch.no_grad():
         for batch in testloader:
-            images = batch["img"].to(device)
-            labels = batch["label"].to(device)
+            if isinstance(batch, dict):      # client data, old format until step 2
+                images, labels = batch["img"], batch["label"]
+            else:                            # cached tensors, new format
+                images, labels = normalise(batch[0]), batch[1]
+            images, labels = images.to(device), labels.to(device)
             outputs = net(images)
             loss += criterion(outputs, labels).item()
             correct += (torch.max(outputs.data, 1)[1] == labels).sum().item()
