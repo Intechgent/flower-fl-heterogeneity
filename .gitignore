@@ -4,3 +4,4 @@ __pycache__/
 final_model.pt
 *.pt
 outputs/
+TORSO_21_dataset/
