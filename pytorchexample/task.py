@@ -62,34 +62,39 @@ def apply_transforms(batch):
 
 
 def load_data(partition_id: int, num_partitions: int, batch_size: int):
-    """Load partition CIFAR10 data."""
-    # Only initialize `FederatedDataset` once
-    global fds
-    if fds is None:
-        partitioner = DirichletPartitioner(
-            num_partitions=num_partitions,
-            partition_by="label",
-            alpha=0.1,
-            seed=1,
-        )
-        fds = FederatedDataset(
-            dataset="uoft-cs/cifar10",
-            partitioners={"train": partitioner},
-        )
-    partition = fds.load_partition(partition_id)
-    # Divide data on each node: 80% train, 20% test
-    partition_train_test = partition.train_test_split(test_size=0.2, seed=42)
-    # Construct dataloaders
-    partition_train_test = partition_train_test.with_transform(apply_transforms)
-    trainloader = DataLoader(
-        partition_train_test["train"], batch_size=batch_size, shuffle=True
-    )
-    testloader = DataLoader(partition_train_test["test"], batch_size=batch_size)
-    return trainloader, testloader
+    """Client data: converted once per partition, then read from disk or memory."""
+    if partition_id not in _partitions:
+        folder = CACHE_DIR / f"dir_a{ALPHA}_s{PARTITION_SEED}_n{num_partitions}"
+        path = folder / f"partition_{partition_id}.pt"
+        if path.exists():
+            x_tr, y_tr, x_te, y_te = torch.load(path)
+        else:
+            partitioner = DirichletPartitioner(
+                num_partitions=num_partitions, partition_by="label",
+                alpha=ALPHA, seed=PARTITION_SEED,
+            )
+            fds = FederatedDataset(dataset="uoft-cs/cifar10",
+                                   partitioners={"train": partitioner})
+            split = fds.load_partition(partition_id).train_test_split(test_size=0.2, seed=42)
+            x_tr = images_to_uint8(split["train"]["img"])
+            y_tr = torch.tensor(split["train"]["label"], dtype=torch.int64)
+            x_te = images_to_uint8(split["test"]["img"])
+            y_te = torch.tensor(split["test"]["label"], dtype=torch.int64)
+            folder.mkdir(parents=True, exist_ok=True)
+            torch.save((x_tr, y_tr, x_te, y_te), path)
+        _partitions[partition_id] = (TensorDataset(x_tr, y_tr), TensorDataset(x_te, y_te))
+
+    train_set, val_set = _partitions[partition_id]
+    trainloader = DataLoader(train_set, batch_size=batch_size, shuffle=True)
+    valloader = DataLoader(val_set, batch_size=batch_size)
+    return trainloader, valloader
 
 
 CACHE_DIR = Path.home() / ".cache" / "fl-heterogeneity"
 _test_set = None  # kept in memory after the first load
+ALPHA = 0.1           # Dirichlet skew (step 3 moves this to the command line)
+PARTITION_SEED = 1
+_partitions = {}      # partition_id -> (train set, val set), kept in memory
 
 def load_centralized_dataset():
     """Full CIFAR-10 test set: converted once, then read from disk or memory."""
@@ -114,11 +119,10 @@ def train(net, trainloader, epochs, lr, device):
     criterion = torch.nn.CrossEntropyLoss().to(device)
     optimizer = torch.optim.SGD(net.parameters(), lr=lr, momentum=0.9)
     net.train()
-    running_loss = 0.0
+    running_loss = 0.
     for _ in range(epochs):
-        for batch in trainloader:
-            images = batch["img"].to(device)
-            labels = batch["label"].to(device)
+        for images, labels in trainloader:
+            images, labels = normalise(images).to(device), labels.to(device)
             optimizer.zero_grad()
             loss = criterion(net(images), labels)
             loss.backward()
@@ -133,12 +137,8 @@ def test(net, testloader, device):
     criterion = torch.nn.CrossEntropyLoss()
     correct, loss = 0, 0.0
     with torch.no_grad():
-        for batch in testloader:
-            if isinstance(batch, dict):      # client data, old format until step 2
-                images, labels = batch["img"], batch["label"]
-            else:                            # cached tensors, new format
-                images, labels = normalise(batch[0]), batch[1]
-            images, labels = images.to(device), labels.to(device)
+        for images, labels in testloader:
+            images, labels = normalise(images).to(device), labels.to(device)
             outputs = net(images)
             loss += criterion(outputs, labels).item()
             correct += (torch.max(outputs.data, 1)[1] == labels).sum().item()
