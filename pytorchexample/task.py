@@ -10,7 +10,6 @@ from flwr_datasets import FederatedDataset
 from flwr_datasets.partitioner import DirichletPartitioner
 from pathlib import Path
 from torch.utils.data import DataLoader, TensorDataset
-from torch.utils.data import DataLoader
 from torchvision.transforms import Compose, Normalize, ToTensor
 
 def images_to_uint8(images):
@@ -119,7 +118,7 @@ def train(net, trainloader, epochs, lr, device):
     criterion = torch.nn.CrossEntropyLoss().to(device)
     optimizer = torch.optim.SGD(net.parameters(), lr=lr, momentum=0.9)
     net.train()
-    running_loss = 0.
+    running_loss = 0.0
     for _ in range(epochs):
         for images, labels in trainloader:
             images, labels = normalise(images).to(device), labels.to(device)
