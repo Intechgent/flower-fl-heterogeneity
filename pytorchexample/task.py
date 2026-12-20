@@ -7,7 +7,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from datasets import load_dataset
 from flwr_datasets import FederatedDataset
-from flwr_datasets.partitioner import DirichletPartitioner
+from flwr_datasets.partitioner import DirichletPartitioner, IidPartitioner
 from pathlib import Path
 from torch.utils.data import DataLoader, TensorDataset
 from torchvision.transforms import Compose, Normalize, ToTensor
@@ -60,20 +60,28 @@ def apply_transforms(batch):
     return batch
 
 
-def load_data(partition_id: int, num_partitions: int, batch_size: int):
+def load_data(partition_id: int, num_partitions: int, batch_size: int,
+              partitioner: str = "dirichlet", alpha: float = 0.1, seed: int = 1):
     """Client data: converted once per partition, then read from disk or memory."""
     if partition_id not in _partitions:
-        folder = CACHE_DIR / f"dir_a{ALPHA}_s{PARTITION_SEED}_n{num_partitions}"
+        if partitioner == "iid":
+            folder = CACHE_DIR / f"iid_s{seed}_n{num_partitions}"
+        else:
+            folder = CACHE_DIR / f"dir_a{alpha}_s{seed}_n{num_partitions}"
         path = folder / f"partition_{partition_id}.pt"
         if path.exists():
             x_tr, y_tr, x_te, y_te = torch.load(path)
         else:
-            partitioner = DirichletPartitioner(
-                num_partitions=num_partitions, partition_by="label",
-                alpha=ALPHA, seed=PARTITION_SEED,
-            )
+            if partitioner == "iid":
+                part = IidPartitioner(num_partitions=num_partitions)
+            else:
+                part = DirichletPartitioner(
+                    num_partitions=num_partitions, partition_by="label",
+                    alpha=alpha, seed=seed,
+                )
             fds = FederatedDataset(dataset="uoft-cs/cifar10",
-                                   partitioners={"train": partitioner})
+                                   partitioners={"train": part},
+                                   seed=42 if partitioner == "dirichlet" else seed)
             split = fds.load_partition(partition_id).train_test_split(test_size=0.2, seed=42)
             x_tr = images_to_uint8(split["train"]["img"])
             y_tr = torch.tensor(split["train"]["label"], dtype=torch.int64)
@@ -91,8 +99,6 @@ def load_data(partition_id: int, num_partitions: int, batch_size: int):
 
 CACHE_DIR = Path.home() / ".cache" / "fl-heterogeneity"
 _test_set = None  # kept in memory after the first load
-ALPHA = 0.1           # Dirichlet skew (step 3 moves this to the command line)
-PARTITION_SEED = 1
 _partitions = {}      # partition_id -> (train set, val set), kept in memory
 
 def load_centralized_dataset():
