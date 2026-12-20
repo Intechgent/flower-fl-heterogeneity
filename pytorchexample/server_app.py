@@ -14,7 +14,7 @@ app = ServerApp()
 @app.main()
 def main(grid: Grid, context: Context) -> None:
     """Main entry point for the ServerApp."""
-    set_seed()
+    set_seed(context.run_config["seed"])
 
     # Read run config
     fraction_evaluate: float = context.run_config["fraction-evaluate"]

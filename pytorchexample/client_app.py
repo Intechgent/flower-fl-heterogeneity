@@ -15,7 +15,7 @@ app = ClientApp()
 @app.train()
 def train(msg: Message, context: Context):
     """Train the model on local data."""
-    set_seed()
+    set_seed(context.run_config["seed"])
 
     # Load the model and initialize it with the received weights
     model = Net()
@@ -27,7 +27,12 @@ def train(msg: Message, context: Context):
     partition_id = context.node_config["partition-id"]
     num_partitions = context.node_config["num-partitions"]
     batch_size = context.run_config["batch-size"]
-    trainloader, _ = load_data(partition_id, num_partitions, batch_size)
+    trainloader, _ = load_data(
+        partition_id, num_partitions, batch_size,
+        partitioner=context.run_config["partitioner"],
+        alpha=context.run_config["alpha"],
+        seed=context.run_config["seed"],
+    )
 
     # Call the training function
     train_loss = train_fn(
@@ -52,7 +57,7 @@ def train(msg: Message, context: Context):
 @app.evaluate()
 def evaluate(msg: Message, context: Context):
     """Evaluate the model on local data."""
-    set_seed()
+    set_seed(context.run_config["seed"])
 
     # Load the model and initialize it with the received weights
     model = Net()
@@ -64,7 +69,12 @@ def evaluate(msg: Message, context: Context):
     partition_id = context.node_config["partition-id"]
     num_partitions = context.node_config["num-partitions"]
     batch_size = context.run_config["batch-size"]
-    _, valloader = load_data(partition_id, num_partitions, batch_size)
+    _, valloader = load_data(
+        partition_id, num_partitions, batch_size,
+        partitioner=context.run_config["partitioner"],
+        alpha=context.run_config["alpha"],
+        seed=context.run_config["seed"],
+    )
 
     # Call the evaluation function
     eval_loss, eval_acc = test_fn(
