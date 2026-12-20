@@ -80,7 +80,8 @@ def load_data(partition_id: int, num_partitions: int, batch_size: int,
                     alpha=alpha, seed=seed,
                 )
             fds = FederatedDataset(dataset="uoft-cs/cifar10",
-                                   partitioners={"train": part})
+                                   partitioners={"train": part},
+                                   seed=42 if partitioner == "dirichlet" else seed)
             split = fds.load_partition(partition_id).train_test_split(test_size=0.2, seed=42)
             x_tr = images_to_uint8(split["train"]["img"])
             y_tr = torch.tensor(split["train"]["label"], dtype=torch.int64)
@@ -98,8 +99,6 @@ def load_data(partition_id: int, num_partitions: int, batch_size: int,
 
 CACHE_DIR = Path.home() / ".cache" / "fl-heterogeneity"
 _test_set = None  # kept in memory after the first load
-ALPHA = 0.1           # Dirichlet skew (step 3 moves this to the command line)
-PARTITION_SEED = 1
 _partitions = {}      # partition_id -> (train set, val set), kept in memory
 
 def load_centralized_dataset():
