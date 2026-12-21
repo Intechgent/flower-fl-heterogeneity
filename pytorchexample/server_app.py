@@ -1,6 +1,10 @@
 """pytorchexample: A Flower / PyTorch app."""
 
 import torch
+import json
+import time
+from datetime import datetime
+from pathlib import Path
 from flwr.app import ArrayRecord, ConfigRecord, Context, MetricRecord
 from flwr.serverapp import Grid, ServerApp
 from flwr.serverapp.strategy import FedAvg
@@ -27,6 +31,8 @@ def main(grid: Grid, context: Context) -> None:
 
     # Initialize FedAvg strategy
     strategy = FedAvg(fraction_evaluate=fraction_evaluate)
+    num_clients = len(list(grid.get_node_ids()))
+    start = time.time()
 
     # Start strategy, run FedAvg for `num_rounds`
     result = strategy.start(
@@ -36,6 +42,7 @@ def main(grid: Grid, context: Context) -> None:
         num_rounds=num_rounds,
         evaluate_fn=global_evaluate,
     )
+    save_results(context, result, num_clients, time.time() - start)
 
     if context.run_config["save-model"]:
         # Save final model to disk
@@ -61,3 +68,30 @@ def global_evaluate(server_round: int, arrays: ArrayRecord) -> MetricRecord:
 
     # Return the evaluation metrics
     return MetricRecord({"accuracy": test_acc, "loss": test_loss})
+
+
+def save_results(context, result, num_clients, train_time):
+    """Write per-round metrics, settings, commit and timing to a JSON file."""
+    cfg = dict(context.run_config)
+    name = (f"{cfg['partitioner']}_a{cfg['alpha']}_e{cfg['local-epochs']}"
+            f"_lr{cfg['learning-rate']}_n{num_clients}_s{cfg['seed']}")
+    train = result.train_metrics_clientapp
+    rounds = []
+    for rnd, rec in sorted(result.evaluate_metrics_serverapp.items()):
+        row = {"round": rnd, "accuracy": float(rec["accuracy"]), "loss": float(rec["loss"])}
+        if rnd in train:
+            row["train_loss"] = float(train[rnd]["train_loss"])
+        rounds.append(row)
+    out = {
+        "name": name,
+        "config": cfg,
+        "num_clients": num_clients,
+        "train_time_s": round(train_time, 1),
+        "finished": datetime.now().isoformat(timespec="seconds"),
+        "rounds": rounds,
+    }
+    folder = Path.home() / "fl-heterogeneity-results"
+    folder.mkdir(exist_ok=True)
+    path = folder / f"{name}.json"
+    path.write_text(json.dumps(out, indent=1))
+    print(f"\nSaved results to {path}\n")
