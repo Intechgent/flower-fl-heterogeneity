@@ -37,3 +37,4 @@ save-model = false
 seed = 1
 alpha = 0.1
 partitioner = "dirichlet"
+commit = ""
