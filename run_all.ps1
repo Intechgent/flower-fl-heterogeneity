@@ -8,6 +8,8 @@ $Results = "$HOME\fl-heterogeneity-results"
 $Logs    = "$HOME\fl-heterogeneity-logs"
 New-Item -ItemType Directory -Force $Logs | Out-Null
 $Commit  = git rev-parse --short HEAD
+$env:PYTHONUTF8 = "1"            # Flower prints emoji; Windows can't write them to a log without this
+$env:PYTHONIOENCODING = "utf-8"
 
 # Each experiment: dataset, partitioner, alpha, number of clients
 if ($Which -eq "torso") {
