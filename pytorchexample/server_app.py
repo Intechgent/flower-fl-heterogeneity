@@ -9,7 +9,7 @@ from flwr.app import ArrayRecord, ConfigRecord, Context, MetricRecord
 from flwr.serverapp import Grid, ServerApp
 from flwr.serverapp.strategy import FedAvg
 
-from pytorchexample.task import Net, load_centralized_dataset, test, set_seed
+from pytorchexample.task import NUM_CLASSES, Net, load_centralized_dataset, test, set_seed
 
 # Create ServerApp
 app = ServerApp()
@@ -26,7 +26,8 @@ def main(grid: Grid, context: Context) -> None:
     lr: float = context.run_config["learning-rate"]
 
     # Load global model
-    global_model = Net()
+    dataset = context.run_config["dataset"]
+    global_model = Net(NUM_CLASSES[dataset])
     arrays = ArrayRecord(global_model.state_dict())
 
     # Initialize FedAvg strategy
@@ -40,7 +41,7 @@ def main(grid: Grid, context: Context) -> None:
         initial_arrays=arrays,
         train_config=ConfigRecord({"lr": lr}),
         num_rounds=num_rounds,
-        evaluate_fn=global_evaluate,
+        evaluate_fn=lambda rnd, arrays: global_evaluate(rnd, arrays, dataset),
     )
     save_results(context, result, num_clients, time.time() - start)
 
@@ -51,17 +52,17 @@ def main(grid: Grid, context: Context) -> None:
         torch.save(state_dict, "final_model.pt")
 
 
-def global_evaluate(server_round: int, arrays: ArrayRecord) -> MetricRecord:
+def global_evaluate(server_round: int, arrays: ArrayRecord, dataset: str) -> MetricRecord:
     """Evaluate model on central data."""
 
     # Load the model and initialize it with the received weights
-    model = Net()
+    model = Net(NUM_CLASSES[dataset])
     model.load_state_dict(arrays.to_torch_state_dict())
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     model.to(device)
 
     # Load entire test set
-    test_dataloader = load_centralized_dataset()
+    test_dataloader = load_centralized_dataset(dataset)
 
     # Evaluate the global model on the test set
     test_loss, test_acc = test(model, test_dataloader, device)
@@ -73,9 +74,9 @@ def global_evaluate(server_round: int, arrays: ArrayRecord) -> MetricRecord:
 def save_results(context, result, num_clients, train_time):
     """Write per-round metrics, settings, commit and timing to a JSON file."""
     cfg = dict(context.run_config)
-    name = (f"{cfg['partitioner']}_a{cfg['alpha']}_e{cfg['local-epochs']}"
+    name = (f"{cfg['dataset']}_{cfg['partitioner']}_a{cfg['alpha']}_e{cfg['local-epochs']}"
             f"_lr{cfg['learning-rate']}_n{num_clients}_s{cfg['seed']}")
-    train = result.train_metrics_clientapp
+    train = result.train_metrics_clientapp    
     rounds = []
     for rnd, rec in sorted(result.evaluate_metrics_serverapp.items()):
         row = {"round": rnd, "accuracy": float(rec["accuracy"]), "loss": float(rec["loss"])}
