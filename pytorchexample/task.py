@@ -12,6 +12,10 @@ from pathlib import Path
 from torch.utils.data import DataLoader, TensorDataset
 from torchvision.transforms import Compose, Normalize, ToTensor
 
+from pytorchexample import torso
+
+NUM_CLASSES = {"cifar10": 10, "torso": torso.NUM_CLASSES}
+
 def images_to_uint8(images):
     """List of PIL images -> uint8 tensor (N, 3, 32, 32). Done once."""
     arr = np.stack([np.asarray(img.convert("RGB"), dtype=np.uint8) for img in images])  # shape (N, 32, 32, 3)
@@ -30,15 +34,14 @@ def set_seed(seed: int = 1):
 
 class Net(nn.Module):
     """Model (simple CNN adapted from 'PyTorch: A 60 Minute Blitz')"""
-
-    def __init__(self):
+    def __init__(self, num_classes: int = 10):
         super(Net, self).__init__()
         self.conv1 = nn.Conv2d(3, 6, 5)
         self.pool = nn.MaxPool2d(2, 2)
         self.conv2 = nn.Conv2d(6, 16, 5)
         self.fc1 = nn.Linear(16 * 5 * 5, 120)
         self.fc2 = nn.Linear(120, 84)
-        self.fc3 = nn.Linear(84, 10)
+        self.fc3 = nn.Linear(84, num_classes)
 
     def forward(self, x):
         x = self.pool(F.relu(self.conv1(x)))
@@ -61,8 +64,11 @@ def apply_transforms(batch):
 
 
 def load_data(partition_id: int, num_partitions: int, batch_size: int,
-              partitioner: str = "dirichlet", alpha: float = 0.1, seed: int = 1):
+              partitioner: str = "dirichlet", alpha: float = 0.1, seed: int = 1,
+              dataset: str = "cifar10"):
     """Client data: converted once per partition, then read from disk or memory."""
+    if dataset == "torso":
+        return torso.load_data(partition_id, num_partitions, batch_size, partitioner, seed)   
     if partition_id not in _partitions:
         if partitioner == "iid":
             folder = CACHE_DIR / f"iid_s{seed}_n{num_partitions}"
@@ -101,9 +107,11 @@ CACHE_DIR = Path.home() / ".cache" / "fl-heterogeneity"
 _test_set = None  # kept in memory after the first load
 _partitions = {}      # partition_id -> (train set, val set), kept in memory
 
-def load_centralized_dataset():
+def load_centralized_dataset(dataset: str = "cifar10"):
     """Full CIFAR-10 test set: converted once, then read from disk or memory."""
     global _test_set
+    if _test_set is None and dataset == "torso":
+        _test_set = torso.load_test()    
     if _test_set is None:
         path = CACHE_DIR / "cifar10_test.pt"
         if path.exists():

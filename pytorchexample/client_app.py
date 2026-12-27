@@ -4,7 +4,7 @@ import torch
 from flwr.app import ArrayRecord, Context, Message, MetricRecord, RecordDict
 from flwr.clientapp import ClientApp
 
-from pytorchexample.task import Net, load_data, set_seed
+from pytorchexample.task import NUM_CLASSES, Net, load_data, set_seed
 from pytorchexample.task import test as test_fn
 from pytorchexample.task import train as train_fn
 
@@ -18,7 +18,7 @@ def train(msg: Message, context: Context):
     set_seed(context.run_config["seed"])
 
     # Load the model and initialize it with the received weights
-    model = Net()
+    model = Net(NUM_CLASSES[context.run_config["dataset"]])
     model.load_state_dict(msg.content["arrays"].to_torch_state_dict())
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     model.to(device)
@@ -32,6 +32,7 @@ def train(msg: Message, context: Context):
         partitioner=context.run_config["partitioner"],
         alpha=context.run_config["alpha"],
         seed=context.run_config["seed"],
+        dataset=context.run_config["dataset"],        
     )
 
     # Call the training function
@@ -60,7 +61,7 @@ def evaluate(msg: Message, context: Context):
     set_seed(context.run_config["seed"])
 
     # Load the model and initialize it with the received weights
-    model = Net()
+    model = Net(NUM_CLASSES[context.run_config["dataset"]])
     model.load_state_dict(msg.content["arrays"].to_torch_state_dict())
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     model.to(device)
@@ -74,6 +75,7 @@ def evaluate(msg: Message, context: Context):
         partitioner=context.run_config["partitioner"],
         alpha=context.run_config["alpha"],
         seed=context.run_config["seed"],
+        dataset=context.run_config["dataset"],        
     )
 
     # Call the evaluation function
