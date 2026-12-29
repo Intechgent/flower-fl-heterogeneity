@@ -82,6 +82,26 @@ into a slower climb. This is likely a tuning artefact rather than a property of 
 FedAvg's learning rate was tuned for this setup, FedAdagrad was run at library defaults. A fair
 comparison would tune both.
 
+### 5. TORSO-21: ten robots as ten clients (3 seeds)
+
+Each client is one TORSO-21 recording from a RoboCup robot. The task is to classify 32×32 crops as ball, robot, goalpost or background (16,185 training crops, 4,669 test crops).
+
+| Setup | Accuracy (mean of last 5 rounds, 3 seeds) |
+|---|---|
+| Centralised, all data pooled | 89.7% (89.1 to 90.4) |
+| Federated, data mixed across 10 clients | 88.7% (86.9 to 89.8) |
+| Federated, one client per robot | 85.3% (85.0 to 85.6) |
+
+Federated learning itself costs about 1 point, which is inside the seed ranges. The other 3.4 points come from each robot seeing different scenes: 4 of the 10 recordings contain no robot crops at all.
+
+![TORSO-21 accuracy per round](results/poster_torso.png)
+
+![Training crops per robot and class](results/poster_robot_data.png)
+
+CIFAR-10 with 3 seeds shows the same pattern: 59.6% IID, 59.4% at alpha=10, 56.2% at 0.5 and 47.6% at 0.1.
+
+![CIFAR-10 accuracy by label skew](results/poster_cifar.png)
+
 ## Reproducibility
 
 Seeds are fixed for model initialisation, data shuffling, and the Dirichlet partition. Repeating a
@@ -94,7 +114,7 @@ alone accounts for several points.
 
 ## Limitations and next steps
 
-- Single seed for the reported sweeps. Multiple seeds per condition would allow error bars.
+- Single seed for the CIFAR-10 sweeps in findings 1 to 4. The TORSO-21 runs and the CIFAR-10 panel in finding 5 use 3 seeds.
 - FedAdagrad was only tried at library-default hyperparameters (see finding 4). Whether a tuned
   adaptive strategy recovers performance at alpha=0.1 is still untested.
 - Whether the heterogeneity penalty scales with federation size is untested beyond the 2-versus-10
