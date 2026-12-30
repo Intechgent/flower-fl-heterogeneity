@@ -54,28 +54,20 @@ def plot_torso(runs):
         (("torso", "natural", "0.1", 10), "Federated, one client per robot", BLUE),
     ]
     fig, ax = plt.subplots(figsize=(7.5, 4.8))
-    labels = []
     for key, name, colour in setups:
         curves = runs[key]
         x = np.arange(curves.shape[1])
         ax.fill_between(x, curves.min(0), curves.max(0), color=colour, alpha=0.18, linewidth=0)
-        ax.plot(x, curves.mean(0), color=colour, linewidth=2)
-        labels.append([curves.mean(0)[-1], f"{name}  {last5(curves)[0]:.1%}", colour])
+        ax.plot(x, curves.mean(0), color=colour, linewidth=2, label=f"{name}  {last5(curves)[0]:.1%}")
 
-    # Name each line at its right end, nudged apart so the labels never overlap
-    labels.sort(key=lambda lab: lab[0])
-    for i in range(1, len(labels)):
-        labels[i][0] = max(labels[i][0], labels[i - 1][0] + 0.05)
     x_end = curves.shape[1] - 1
-    for y, text, colour in labels:
-        ax.plot([x_end + 0.8, x_end + 2.3], [y, y], color=colour, linewidth=3, clip_on=False)
-        ax.text(x_end + 2.8, y, text, va="center", fontsize=12)
 
     ax.set_xlim(0, x_end)
     ax.set_ylim(0.2, 1.0)
     ax.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
     ax.grid(axis="y", color=GRID, linewidth=0.8)
     ax.set_axisbelow(True)
+    ax.legend(loc="lower right", frameon=False, fontsize=12)
     ax.set_xlabel("Training round")
     ax.set_ylabel("Accuracy on test crops")
     ax.set_title("TORSO-21: ball, robot, goalpost or background?", loc="left", fontsize=14)
